@@ -35,11 +35,8 @@ flowchart LR
 ## 폴더
 
 ```
-src/          RTL (spi_master, spi_slave, AXI 래퍼, FND controller)
-tb/           테스트벤치
-constraints/  Basys3 XDC
-ip_repo/      패키징한 AXI SPI IP
-bd/           Block Design (.bd, wrapper)
-sw/           Vitis 애플리케이션 소스
-docs/         PPT, 이미지
+src/   RTL — spi_master, spi_slave, AXI-Lite 래퍼 (11/25 실습에서 가져옴)
+tb/    테스트벤치 — loopback, master–slave, AXI 경유
 ```
+
+IP 패키징, Block Design, Vitis 소스, XDC, 발표자료는 진행하면서 추가.

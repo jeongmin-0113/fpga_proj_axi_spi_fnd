@@ -1,34 +1,11 @@
-# Vivado
-*.xpr
-*.cache/
-*.gen/
-*.hw/
-*.ip_user_files/
-*.runs/
-*.sim/
-*.srcs/
-.Xil/
+build/
 *.jou
 *.log
 *.str
-*.pb
-*.wdb
 *.vcd
-*.backup.*
-NA/
-
-# Vitis
-.metadata/
-.analytics
-*_system/
-*.elf
-*.xsa
-sw/**/Debug/
-sw/**/Release/
-sw/**/_ide/
-RemoteSystemsTempFiles/
-
-# misc
-build/
+*.wdb
+*.pb
+*.xpr
+.Xil/
 __pycache__/
 *.pyc
