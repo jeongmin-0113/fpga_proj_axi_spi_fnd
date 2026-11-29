@@ -35,8 +35,11 @@ flowchart LR
 ## 폴더
 
 ```
-src/   RTL — spi_master, spi_slave, AXI-Lite 래퍼 (11/25 실습에서 가져옴)
-tb/    테스트벤치 — loopback, master–slave, AXI 경유
+src/          RTL — spi_master, spi_slave, AXI-Lite 래퍼 (11/25 실습에서 가져옴)
+tb/           테스트벤치 — loopback, master–slave, AXI 경유
+constraints/  Basys3 XDC — FND, master JB1~4, slave JC1~4·7~8, USB UART
+bd/           Block Design — MicroBlaze, AXI GPIO(FND), AXI UART Lite, spi_master_v1_0 · spi_slave (module reference)
+sw/fnd_control/  Vitis C — main.c (0~9999 카운터), my_fnd (AXI GPIO FND 스캔), my_spi (SR · TDR · BRR 드라이버)
 ```
 
-IP 패키징, Block Design, Vitis 소스, XDC, 발표자료는 진행하면서 추가.
+`bd/`의 SPI 블록은 IP 패키징 전이라 module reference로 들어가 있음 → `src/`를 프로젝트에 먼저 추가한 뒤 Block Design을 열어야 함.
