@@ -35,11 +35,45 @@ flowchart LR
 ## 폴더
 
 ```
-src/          RTL — spi_master, spi_slave, AXI-Lite 래퍼 (11/25 실습에서 가져옴)
-tb/           테스트벤치 — loopback, master–slave, AXI 경유
-constraints/  Basys3 XDC — FND, master JB1~4, slave JC1~4·7~8, USB UART
-bd/           Block Design — MicroBlaze, AXI GPIO(FND), AXI UART Lite, spi_master_v1_0 · spi_slave (module reference)
-sw/fnd_control/  Vitis C — main.c (0~9999 카운터), my_fnd (AXI GPIO FND 스캔), my_spi (SR · TDR · BRR 드라이버)
+src/                     RTL — spi_master, spi_slave, AXI-Lite 래퍼 (11/25 실습에서 가져옴)
+tb/tb_spi_master.sv      TB 3개 — loopback, master–slave, AXI 경유
+constraints/             Basys3 XDC — FND, master JB1~4, slave JC1~4·7~8, USB UART
+bd/design_1.tcl          Block Design 복원 스크립트 (write_bd_tcl)
+hw/design_1_wrapper.xsa  bitstream 포함 XSA — Vitis platform 입력
+sw/fnd_control/src/      Vitis 앱 소스 — main.c (0~9999 카운터), my_fnd (AXI GPIO FND 스캔), my_spi (SR · TDR · BRR)
+vivado/                  create_project.tcl (프로젝트 + BD 생성), build.tcl (bitstream → XSA)
+vitis/                   create_workspace.tcl (platform + 앱 생성, 빌드)
+build/                   스크립트 출력 (git 제외)
 ```
 
-`bd/`의 SPI 블록은 IP 패키징 전이라 module reference로 들어가 있음 → `src/`를 프로젝트에 먼저 추가한 뒤 Block Design을 열어야 함.
+## 다른 PC에서 실행
+
+> 필요: Vivado / Vitis **2020.2**, Basys3 board file (`digilentinc.com:basys3:part0:1.2`, Digilent vivado-boards).
+> 명령은 레포 루트에서 실행. Windows는 `vivado.bat`, `xsct.bat` 경로를 쓰거나 Vitis/Vivado 설치 폴더의 `settings64.bat` 실행 후 사용.
+
+**보드에 바로 올리기 (Vitis만)** — 레포의 XSA 사용
+
+```
+xsct vitis/create_workspace.tcl
+```
+
+1. Vitis 실행 → workspace로 `build/vitis` 선택
+2. `fnd_control` 우클릭 → Run As → Launch Hardware (bitstream 포함 XSA라 FPGA 프로그래밍까지 같이 됨)
+
+`sw/fnd_control/src`는 앱에 **링크**로 들어가 있어서 Vitis에서 고치면 레포 파일이 바로 바뀜.
+
+**하드웨어까지 다시 만들기**
+
+```
+vivado -mode batch -source vivado/create_project.tcl   # build/vivado/axi_spi_fnd.xpr 생성 (GUI로 열어서 작업 가능)
+vivado -mode batch -source vivado/build.tcl            # 합성 → 구현 → bitstream → hw/design_1_wrapper.xsa 갱신
+xsct vitis/create_workspace.tcl                        # 새 XSA로 Vitis workspace 다시 생성
+```
+
+Block Design을 GUI에서 고쳤으면 Tcl 콘솔에서 다시 export 해서 커밋:
+
+```
+write_bd_tcl -force -no_ip_version <repo>/bd/design_1.tcl
+```
+
+> 주의: SPI 블록은 IP 패키징 전이라 module reference입니다. `write_bd_tcl`이 이 블록의 주소 할당(`0x44A00000`)을 빠뜨리므로, 다시 export 하면 `bd/design_1.tcl` 끝의 `assign_bd_address ... spi_master_v1_0_0/s00_axi/reg0` 줄을 다시 넣어야 합니다.
