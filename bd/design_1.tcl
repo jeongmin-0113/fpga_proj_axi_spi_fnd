@@ -39,7 +39,7 @@ if { [string first $scripts_vivado_version $current_vivado_version] == -1 } {
 
 # The design that will be created by this Tcl script contains the following 
 # module references:
-# spi_master_v1_0, spi_slave
+# spi_master_v1_0, spi_slave_v1_0
 
 # Please add the sources of those modules before sourcing this Tcl script.
 
@@ -165,7 +165,7 @@ set bCheckModules 1
 if { $bCheckModules == 1 } {
    set list_check_mods "\ 
 spi_master_v1_0\
-spi_slave\
+spi_slave_v1_0\
 "
 
    set list_mods_missing ""
@@ -321,8 +321,6 @@ proc create_root_design { parentCell } {
 
 
   # Create ports
-  set busy_s [ create_bd_port -dir O busy_s ]
-  set done_s [ create_bd_port -dir O done_s ]
   set miso_m [ create_bd_port -dir I miso_m ]
   set miso_s [ create_bd_port -dir O miso_s ]
   set mosi_m [ create_bd_port -dir O mosi_m ]
@@ -386,7 +384,7 @@ proc create_root_design { parentCell } {
   # Create instance: microblaze_0_axi_periph, and set properties
   set microblaze_0_axi_periph [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_interconnect microblaze_0_axi_periph ]
   set_property -dict [ list \
-   CONFIG.NUM_MI {3} \
+   CONFIG.NUM_MI {4} \
  ] $microblaze_0_axi_periph
 
   # Create instance: microblaze_0_local_memory
@@ -410,13 +408,13 @@ proc create_root_design { parentCell } {
      return 1
    }
   
-  # Create instance: spi_slave_0, and set properties
-  set block_name spi_slave
-  set block_cell_name spi_slave_0
-  if { [catch {set spi_slave_0 [create_bd_cell -type module -reference $block_name $block_cell_name] } errmsg] } {
+  # Create instance: spi_slave_v1_0_0, and set properties
+  set block_name spi_slave_v1_0
+  set block_cell_name spi_slave_v1_0_0
+  if { [catch {set spi_slave_v1_0_0 [create_bd_cell -type module -reference $block_name $block_cell_name] } errmsg] } {
      catch {common::send_gid_msg -ssname BD::TCL -id 2095 -severity "ERROR" "Unable to add referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
      return 1
-   } elseif { $spi_slave_0 eq "" } {
+   } elseif { $spi_slave_v1_0_0 eq "" } {
      catch {common::send_gid_msg -ssname BD::TCL -id 2096 -severity "ERROR" "Unable to referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
      return 1
    }
@@ -429,6 +427,7 @@ proc create_root_design { parentCell } {
   connect_bd_intf_net -intf_net microblaze_0_axi_periph_M00_AXI [get_bd_intf_pins axi_uartlite_0/S_AXI] [get_bd_intf_pins microblaze_0_axi_periph/M00_AXI]
   connect_bd_intf_net -intf_net microblaze_0_axi_periph_M01_AXI [get_bd_intf_pins microblaze_0_axi_periph/M01_AXI] [get_bd_intf_pins spi_master_v1_0_0/s00_axi]
   connect_bd_intf_net -intf_net microblaze_0_axi_periph_M02_AXI [get_bd_intf_pins axi_gpio_fnd/S_AXI] [get_bd_intf_pins microblaze_0_axi_periph/M02_AXI]
+  connect_bd_intf_net -intf_net microblaze_0_axi_periph_M03_AXI [get_bd_intf_pins microblaze_0_axi_periph/M03_AXI] [get_bd_intf_pins spi_slave_v1_0_0/s00_axi]
   connect_bd_intf_net -intf_net microblaze_0_debug [get_bd_intf_pins mdm_1/MBDEBUG_0] [get_bd_intf_pins microblaze_0/DEBUG]
   connect_bd_intf_net -intf_net microblaze_0_dlmb_1 [get_bd_intf_pins microblaze_0/DLMB] [get_bd_intf_pins microblaze_0_local_memory/DLMB]
   connect_bd_intf_net -intf_net microblaze_0_ilmb_1 [get_bd_intf_pins microblaze_0/ILMB] [get_bd_intf_pins microblaze_0_local_memory/ILMB]
@@ -436,21 +435,19 @@ proc create_root_design { parentCell } {
   # Create port connections
   connect_bd_net -net clk_wiz_1_locked [get_bd_pins clk_wiz_1/locked] [get_bd_pins rst_clk_wiz_1_100M/dcm_locked]
   connect_bd_net -net mdm_1_debug_sys_rst [get_bd_pins mdm_1/Debug_SYS_Rst] [get_bd_pins rst_clk_wiz_1_100M/mb_debug_sys_rst]
-  connect_bd_net -net microblaze_0_Clk [get_bd_pins axi_gpio_fnd/s_axi_aclk] [get_bd_pins axi_uartlite_0/s_axi_aclk] [get_bd_pins clk_wiz_1/clk_out1] [get_bd_pins microblaze_0/Clk] [get_bd_pins microblaze_0_axi_periph/ACLK] [get_bd_pins microblaze_0_axi_periph/M00_ACLK] [get_bd_pins microblaze_0_axi_periph/M01_ACLK] [get_bd_pins microblaze_0_axi_periph/M02_ACLK] [get_bd_pins microblaze_0_axi_periph/S00_ACLK] [get_bd_pins microblaze_0_local_memory/LMB_Clk] [get_bd_pins rst_clk_wiz_1_100M/slowest_sync_clk] [get_bd_pins spi_master_v1_0_0/s00_axi_aclk] [get_bd_pins spi_slave_0/clk]
+  connect_bd_net -net microblaze_0_Clk [get_bd_pins axi_gpio_fnd/s_axi_aclk] [get_bd_pins axi_uartlite_0/s_axi_aclk] [get_bd_pins clk_wiz_1/clk_out1] [get_bd_pins microblaze_0/Clk] [get_bd_pins microblaze_0_axi_periph/ACLK] [get_bd_pins microblaze_0_axi_periph/M00_ACLK] [get_bd_pins microblaze_0_axi_periph/M01_ACLK] [get_bd_pins microblaze_0_axi_periph/M02_ACLK] [get_bd_pins microblaze_0_axi_periph/M03_ACLK] [get_bd_pins microblaze_0_axi_periph/S00_ACLK] [get_bd_pins microblaze_0_local_memory/LMB_Clk] [get_bd_pins rst_clk_wiz_1_100M/slowest_sync_clk] [get_bd_pins spi_master_v1_0_0/s00_axi_aclk] [get_bd_pins spi_slave_v1_0_0/s00_axi_aclk]
   connect_bd_net -net miso_0_1 [get_bd_ports miso_m] [get_bd_pins spi_master_v1_0_0/miso]
-  connect_bd_net -net mosi_1_1 [get_bd_ports mosi_s] [get_bd_pins spi_slave_0/mosi]
+  connect_bd_net -net mosi_s_1 [get_bd_ports mosi_s] [get_bd_pins spi_slave_v1_0_0/mosi]
   connect_bd_net -net reset_1 [get_bd_ports reset] [get_bd_pins clk_wiz_1/reset] [get_bd_pins rst_clk_wiz_1_100M/ext_reset_in]
   connect_bd_net -net rst_clk_wiz_1_100M_bus_struct_reset [get_bd_pins microblaze_0_local_memory/SYS_Rst] [get_bd_pins rst_clk_wiz_1_100M/bus_struct_reset]
   connect_bd_net -net rst_clk_wiz_1_100M_mb_reset [get_bd_pins microblaze_0/Reset] [get_bd_pins rst_clk_wiz_1_100M/mb_reset]
-  connect_bd_net -net rst_clk_wiz_1_100M_peripheral_aresetn [get_bd_pins axi_gpio_fnd/s_axi_aresetn] [get_bd_pins axi_uartlite_0/s_axi_aresetn] [get_bd_pins microblaze_0_axi_periph/ARESETN] [get_bd_pins microblaze_0_axi_periph/M00_ARESETN] [get_bd_pins microblaze_0_axi_periph/M01_ARESETN] [get_bd_pins microblaze_0_axi_periph/M02_ARESETN] [get_bd_pins microblaze_0_axi_periph/S00_ARESETN] [get_bd_pins rst_clk_wiz_1_100M/peripheral_aresetn] [get_bd_pins spi_master_v1_0_0/s00_axi_aresetn] [get_bd_pins spi_slave_0/rstn]
-  connect_bd_net -net sclk_1_1 [get_bd_ports sclk_s] [get_bd_pins spi_slave_0/sclk]
+  connect_bd_net -net rst_clk_wiz_1_100M_peripheral_aresetn [get_bd_pins axi_gpio_fnd/s_axi_aresetn] [get_bd_pins axi_uartlite_0/s_axi_aresetn] [get_bd_pins microblaze_0_axi_periph/ARESETN] [get_bd_pins microblaze_0_axi_periph/M00_ARESETN] [get_bd_pins microblaze_0_axi_periph/M01_ARESETN] [get_bd_pins microblaze_0_axi_periph/M02_ARESETN] [get_bd_pins microblaze_0_axi_periph/M03_ARESETN] [get_bd_pins microblaze_0_axi_periph/S00_ARESETN] [get_bd_pins rst_clk_wiz_1_100M/peripheral_aresetn] [get_bd_pins spi_master_v1_0_0/s00_axi_aresetn] [get_bd_pins spi_slave_v1_0_0/s00_axi_aresetn]
+  connect_bd_net -net sclk_s_1 [get_bd_ports sclk_s] [get_bd_pins spi_slave_v1_0_0/sclk]
   connect_bd_net -net spi_master_v1_0_0_mosi [get_bd_ports mosi_m] [get_bd_pins spi_master_v1_0_0/mosi]
   connect_bd_net -net spi_master_v1_0_0_sclk [get_bd_ports sclk_m] [get_bd_pins spi_master_v1_0_0/sclk]
   connect_bd_net -net spi_master_v1_0_0_ss_n [get_bd_ports ss_n_m] [get_bd_pins spi_master_v1_0_0/ss_n]
-  connect_bd_net -net spi_slave_0_busy [get_bd_ports busy_s] [get_bd_pins spi_slave_0/busy]
-  connect_bd_net -net spi_slave_0_done [get_bd_ports done_s] [get_bd_pins spi_slave_0/done]
-  connect_bd_net -net spi_slave_0_miso [get_bd_ports miso_s] [get_bd_pins spi_slave_0/miso]
-  connect_bd_net -net ss_n_1_1 [get_bd_ports ss_n_s] [get_bd_pins spi_slave_0/ss_n]
+  connect_bd_net -net spi_slave_v1_0_0_miso [get_bd_ports miso_s] [get_bd_pins spi_slave_v1_0_0/miso]
+  connect_bd_net -net ss_n_s_1 [get_bd_ports ss_n_s] [get_bd_pins spi_slave_v1_0_0/ss_n]
   connect_bd_net -net sys_clock_1 [get_bd_ports sys_clock] [get_bd_pins clk_wiz_1/clk_in1]
 
   # Create address segments
@@ -458,13 +455,14 @@ proc create_root_design { parentCell } {
   assign_bd_address -offset 0x40600000 -range 0x00010000 -target_address_space [get_bd_addr_spaces microblaze_0/Data] [get_bd_addr_segs axi_uartlite_0/S_AXI/Reg] -force
   assign_bd_address -offset 0x00000000 -range 0x00020000 -target_address_space [get_bd_addr_spaces microblaze_0/Data] [get_bd_addr_segs microblaze_0_local_memory/dlmb_bram_if_cntlr/SLMB/Mem] -force
   assign_bd_address -offset 0x00000000 -range 0x00020000 -target_address_space [get_bd_addr_spaces microblaze_0/Instruction] [get_bd_addr_segs microblaze_0_local_memory/ilmb_bram_if_cntlr/SLMB/Mem] -force
-  # module reference(spi_master_v1_0)는 write_bd_tcl이 주소 할당을 빠뜨려서 수동 추가 (hw/design_1_wrapper.xsa와 동일)
   assign_bd_address -offset 0x44A00000 -range 0x00010000 -target_address_space [get_bd_addr_spaces microblaze_0/Data] [get_bd_addr_segs spi_master_v1_0_0/s00_axi/reg0] -force
+  assign_bd_address -offset 0x44A10000 -range 0x00010000 -target_address_space [get_bd_addr_spaces microblaze_0/Data] [get_bd_addr_segs spi_slave_v1_0_0/s00_axi/reg0] -force
 
 
   # Restore current instance
   current_bd_instance $oldCurInst
 
+  validate_bd_design
   save_bd_design
 }
 # End of create_root_design()
@@ -476,6 +474,4 @@ proc create_root_design { parentCell } {
 
 create_root_design ""
 
-
-common::send_gid_msg -ssname BD::TCL -id 2053 -severity "WARNING" "This Tcl script was generated from a block design that has not been validated. It is possible that design <$design_name> may result in errors during validation."
 

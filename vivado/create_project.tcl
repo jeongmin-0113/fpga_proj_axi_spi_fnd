@@ -14,8 +14,8 @@ set_property target_language Verilog [current_project]
 # RTL (Block Design의 module reference가 참조) / XDC / TB
 add_files -norecurse [glob [file join $repo_root src *.v]]
 add_files -fileset constrs_1 -norecurse [file join $repo_root constraints Basys-3-Master.xdc]
-add_files -fileset sim_1 -norecurse [file join $repo_root tb tb_spi_master.sv]
-set_property top tb_spi_axi_master_slave [get_filesets sim_1]
+add_files -fileset sim_1 -norecurse [glob [file join $repo_root tb *.sv]]
+set_property top tb_spi_axi_both [get_filesets sim_1]
 update_compile_order -fileset sources_1
 
 # Block Design
