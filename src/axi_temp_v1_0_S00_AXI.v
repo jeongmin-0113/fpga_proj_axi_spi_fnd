@@ -365,3 +365,225 @@ module spi_master_v1_0_S00_AXI #(
     // User logic ends
 
 endmodule
+
+`timescale 1ns / 1ps
+`default_nettype none
+
+// SPI slave AXI4-Lite wrapper
+//
+// Register map (32-bit, byte offset)
+//   0x00 SR  (R)   [0] busy     : slave core 전송 중
+//                  [1] rx_valid : 새 수신 데이터 있음 (RDR 읽으면 clear)
+//                  [2] overrun  : rx_valid=1인 상태에서 또 수신됨 (RDR 읽으면 clear)
+//   0x04 TDR (R/W) [7:0] 다음 전송 때 slave가 MISO로 보낼 데이터
+//                  (slave core가 SS 하강 시점에 래치)
+//   0x08 RDR (R)   [7:0] 마지막으로 수신한 데이터
+//   0x0C -         reserved (read 0)
+
+module spi_slave_v1_0_S00_AXI #(
+    parameter integer C_S_AXI_DATA_WIDTH = 32,
+    parameter integer C_S_AXI_ADDR_WIDTH = 4
+) (
+    // Users ports: spi_slave core 쪽
+    output wire [7:0] tx_data,
+    input  wire [7:0] rx_data,
+    input  wire       busy,
+    input  wire       done,
+
+    // AXI4-Lite
+    input  wire                                S_AXI_ACLK,
+    input  wire                                S_AXI_ARESETN,
+    input  wire [    C_S_AXI_ADDR_WIDTH-1 : 0] S_AXI_AWADDR,
+    input  wire [                       2 : 0] S_AXI_AWPROT,
+    input  wire                                S_AXI_AWVALID,
+    output wire                                S_AXI_AWREADY,
+    input  wire [    C_S_AXI_DATA_WIDTH-1 : 0] S_AXI_WDATA,
+    input  wire [(C_S_AXI_DATA_WIDTH/8)-1 : 0] S_AXI_WSTRB,
+    input  wire                                S_AXI_WVALID,
+    output wire                                S_AXI_WREADY,
+    output wire [                       1 : 0] S_AXI_BRESP,
+    output wire                                S_AXI_BVALID,
+    input  wire                                S_AXI_BREADY,
+    input  wire [    C_S_AXI_ADDR_WIDTH-1 : 0] S_AXI_ARADDR,
+    input  wire [                       2 : 0] S_AXI_ARPROT,
+    input  wire                                S_AXI_ARVALID,
+    output wire                                S_AXI_ARREADY,
+    output wire [    C_S_AXI_DATA_WIDTH-1 : 0] S_AXI_RDATA,
+    output wire [                       1 : 0] S_AXI_RRESP,
+    output wire                                S_AXI_RVALID,
+    input  wire                                S_AXI_RREADY
+);
+
+    // AXI4-Lite signals
+    reg [C_S_AXI_ADDR_WIDTH-1 : 0] axi_awaddr;
+    reg                            axi_awready;
+    reg                            axi_wready;
+    reg [                   1 : 0] axi_bresp;
+    reg                            axi_bvalid;
+    reg [C_S_AXI_ADDR_WIDTH-1 : 0] axi_araddr;
+    reg                            axi_arready;
+    reg [C_S_AXI_DATA_WIDTH-1 : 0] axi_rdata;
+    reg [                   1 : 0] axi_rresp;
+    reg                            axi_rvalid;
+    reg                            aw_en;
+
+    localparam integer ADDR_LSB = (C_S_AXI_DATA_WIDTH / 32) + 1;
+    localparam integer OPT_MEM_ADDR_BITS = 1;
+
+    localparam [1:0] ADDR_SR = 2'h0, ADDR_TDR = 2'h1, ADDR_RDR = 2'h2;
+
+    // User registers
+    reg [7:0] spi_tdr;  // tx data register
+    reg [7:0] spi_rdr;  // rx data register
+    reg       rx_valid;
+    reg       overrun;
+
+    reg [C_S_AXI_DATA_WIDTH-1:0] reg_data_out;
+
+    wire slv_reg_wren;
+    wire slv_reg_rden;
+    wire [OPT_MEM_ADDR_BITS:0] wr_sel = axi_awaddr[ADDR_LSB+OPT_MEM_ADDR_BITS:ADDR_LSB];
+    wire [OPT_MEM_ADDR_BITS:0] rd_sel = axi_araddr[ADDR_LSB+OPT_MEM_ADDR_BITS:ADDR_LSB];
+
+    // I/O connections
+    assign S_AXI_AWREADY = axi_awready;
+    assign S_AXI_WREADY  = axi_wready;
+    assign S_AXI_BRESP   = axi_bresp;
+    assign S_AXI_BVALID  = axi_bvalid;
+    assign S_AXI_ARREADY = axi_arready;
+    assign S_AXI_RDATA   = axi_rdata;
+    assign S_AXI_RRESP   = axi_rresp;
+    assign S_AXI_RVALID  = axi_rvalid;
+
+    assign tx_data = spi_tdr;
+
+    // AXI write channel
+    always @(posedge S_AXI_ACLK) begin
+        if (S_AXI_ARESETN == 1'b0) begin
+            axi_awready <= 1'b0;
+            aw_en       <= 1'b1;
+        end else begin
+            if (~axi_awready && S_AXI_AWVALID && S_AXI_WVALID && aw_en) begin
+                axi_awready <= 1'b1;
+                aw_en       <= 1'b0;
+            end else if (S_AXI_BREADY && axi_bvalid) begin
+                aw_en       <= 1'b1;
+                axi_awready <= 1'b0;
+            end else begin
+                axi_awready <= 1'b0;
+            end
+        end
+    end
+
+    always @(posedge S_AXI_ACLK) begin
+        if (S_AXI_ARESETN == 1'b0) begin
+            axi_awaddr <= 0;
+        end else if (~axi_awready && S_AXI_AWVALID && S_AXI_WVALID && aw_en) begin
+            axi_awaddr <= S_AXI_AWADDR;
+        end
+    end
+
+    always @(posedge S_AXI_ACLK) begin
+        if (S_AXI_ARESETN == 1'b0) begin
+            axi_wready <= 1'b0;
+        end else begin
+            if (~axi_wready && S_AXI_WVALID && S_AXI_AWVALID && aw_en)
+                axi_wready <= 1'b1;
+            else
+                axi_wready <= 1'b0;
+        end
+    end
+
+    assign slv_reg_wren = axi_wready && S_AXI_WVALID && axi_awready && S_AXI_AWVALID;
+
+    always @(posedge S_AXI_ACLK) begin
+        if (S_AXI_ARESETN == 1'b0) begin
+            axi_bvalid <= 1'b0;
+            axi_bresp  <= 2'b0;
+        end else begin
+            if (axi_awready && S_AXI_AWVALID && ~axi_bvalid && axi_wready && S_AXI_WVALID) begin
+                axi_bvalid <= 1'b1;
+                axi_bresp  <= 2'b0;  // OKAY
+            end else if (S_AXI_BREADY && axi_bvalid) begin
+                axi_bvalid <= 1'b0;
+            end
+        end
+    end
+
+    // AXI read channel
+    always @(posedge S_AXI_ACLK) begin
+        if (S_AXI_ARESETN == 1'b0) begin
+            axi_arready <= 1'b0;
+            axi_araddr  <= 0;
+        end else begin
+            if (~axi_arready && S_AXI_ARVALID) begin
+                axi_arready <= 1'b1;
+                axi_araddr  <= S_AXI_ARADDR;
+            end else begin
+                axi_arready <= 1'b0;
+            end
+        end
+    end
+
+    always @(posedge S_AXI_ACLK) begin
+        if (S_AXI_ARESETN == 1'b0) begin
+            axi_rvalid <= 1'b0;
+            axi_rresp  <= 2'b0;
+        end else begin
+            if (axi_arready && S_AXI_ARVALID && ~axi_rvalid) begin
+                axi_rvalid <= 1'b1;
+                axi_rresp  <= 2'b0;  // OKAY
+            end else if (axi_rvalid && S_AXI_RREADY) begin
+                axi_rvalid <= 1'b0;
+            end
+        end
+    end
+
+    assign slv_reg_rden = axi_arready & S_AXI_ARVALID & ~axi_rvalid;
+
+    always @(*) begin
+        case (rd_sel)
+            ADDR_SR:  reg_data_out = {{(C_S_AXI_DATA_WIDTH - 3) {1'b0}}, overrun, rx_valid, busy};
+            ADDR_TDR: reg_data_out = {{(C_S_AXI_DATA_WIDTH - 8) {1'b0}}, spi_tdr};
+            ADDR_RDR: reg_data_out = {{(C_S_AXI_DATA_WIDTH - 8) {1'b0}}, spi_rdr};
+            default:  reg_data_out = 0;
+        endcase
+    end
+
+    always @(posedge S_AXI_ACLK) begin
+        if (S_AXI_ARESETN == 1'b0) begin
+            axi_rdata <= 0;
+        end else if (slv_reg_rden) begin
+            axi_rdata <= reg_data_out;
+        end
+    end
+
+    // TDR: CPU가 다음에 보낼 데이터를 미리 써 둠
+    always @(posedge S_AXI_ACLK) begin
+        if (S_AXI_ARESETN == 1'b0) begin
+            spi_tdr <= 8'h00;
+        end else if (slv_reg_wren && wr_sel == ADDR_TDR && S_AXI_WSTRB[0]) begin
+            spi_tdr <= S_AXI_WDATA[7:0];
+        end
+    end
+
+    // RDR + flags: done 펄스에 수신 데이터 저장, RDR 읽으면 flag clear
+    // 같은 클럭에 done과 RDR 읽기가 겹치면 새 데이터(set)가 우선
+    always @(posedge S_AXI_ACLK) begin
+        if (S_AXI_ARESETN == 1'b0) begin
+            spi_rdr  <= 8'h00;
+            rx_valid <= 1'b0;
+            overrun  <= 1'b0;
+        end else if (done) begin
+            spi_rdr  <= rx_data;
+            rx_valid <= 1'b1;
+            if (rx_valid) overrun <= 1'b1;  // 이전 데이터를 안 읽었는데 또 들어옴
+        end else if (slv_reg_rden && rd_sel == ADDR_RDR) begin
+            rx_valid <= 1'b0;
+            overrun  <= 1'b0;
+        end
+    end
+
+endmodule
+
+`default_nettype wire
